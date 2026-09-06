@@ -162,15 +162,18 @@ const downLoads = {
   json: async () => {
     download("vocabulary.json", new Blob([
         JSON.stringify(
-            Array.from(Glossary.glossary.values()).map(word => ({
-              "word": word.w,
-              "definition": word.d,
-              "pronunciation": word.p,
-              "relationship": word.r,
-              "examples": word.e,
-              "comment": word.c,
-              "type": word.t
-            }))
+            {
+              words: Array.from(Glossary.glossary.values()).map(word => ({
+                "word": word.w,
+                "definition": word.d,
+                "pronunciation": word.p,
+                "relationship": word.r,
+                "examples": word.e,
+                "comment": word.c,
+                "type": word.t
+              })),
+              topics: Glossary.getTopics()
+            }
         )
     ], { type: 'application/json;charset=utf-8' }));
   },
@@ -183,6 +186,7 @@ const downLoads = {
 
         Array.from(Glossary.glossary.values()).forEach(info => {
           const word = new TextRun({text: info.w, size: 24, bold: true});
+          const topics = new TextRun({text: ` [${Glossary.getTopics().filter(topic => topic.words.includes(info.w)).map(topic => topic.name).join(", ")}]`, size: 16, color: "#6f765b"});
           const pronunciation = new TextRun({text: info.p, color: "#4a4a4a", size: 16});
           const definition = (info.d.map(definition => [
             new TextRun({text: definition[0], size: 20}),
@@ -193,6 +197,7 @@ const downLoads = {
           paragraphs.push(new Paragraph({
             children: [
               word,
+              topics,
               pronunciation,
               ...definition,
               example

@@ -24,7 +24,7 @@
   -->
 
 <script setup lang="ts">
-import {computed, Ref, ref} from "vue";
+import {computed, onMounted, onUnmounted, Ref, ref, VNodeRef} from "vue";
 import settingConfig from "@components/Search/manageSettingConfig";
 import History from "@components/Search/History";
 
@@ -83,6 +83,30 @@ let onSearch: Ref = ref(false);
 let openEnginePanel: Ref = ref(false);
 /* Searched content */
 let queryInput: string = "";
+
+const searchBox = ref(null);
+let lastShiftTime = 0;
+const DOUBLE_THRESHOLD = 500;
+
+function handleKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Shift') return
+
+  const now = Date.now()
+
+  if (now - lastShiftTime < DOUBLE_THRESHOLD) {
+    searchBox.value?.focus();
+  } else {
+    lastShiftTime = now;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown)
+})
 </script>
 
 <template>
@@ -91,6 +115,7 @@ let queryInput: string = "";
     <div id="searchBox" :data-onSearch="onSearch" :data-incognit="incognitoMode">
       <input
           id="searchInput"
+          ref="searchBox"
           type="text"
           :data-incognit="incognitoMode"
           autocomplete="off"
@@ -99,6 +124,7 @@ let queryInput: string = "";
           @blur="onSearch = false"
           @keyup.enter="query(queryInput)"
           v-model="queryInput"
+          autofocus
       />
 
       <div id="enterSearch" class="searchTools" :data-incognit="incognitoMode" title="搜索网页" @click="query(queryInput)">

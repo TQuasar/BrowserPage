@@ -25,10 +25,11 @@
 
 <script setup lang="ts">
 import { Glossary } from "@components/EnglishNotebook/Glossary";
-import { ref, inject } from "vue";
+import { ref, inject, computed } from "vue";
 import Input from "@components/components/Input.vue";
 import Button from "@components/components/Button.vue";
 import List from "@components/components/List.vue";
+import Checkbox from "@components/components/Checkbox.vue";
 import { useGlossaryForm } from "@components/EnglishNotebook/useGlossaryForm";
 import type { autocomplete } from "@components/EnglishNotebook/Types";
 import manageUserConfig from "@utils/manageUserConfig";
@@ -64,6 +65,8 @@ const defaultWords = () => {
 };
 
 const searchInput: string = "";
+const selectedTopics = ref<string[]>([]);
+const topics = computed(() => Glossary.getTopics());
 const searchWords = (value: string) => {
   searchValue.value = String(value);
   if (!searchValue.value.trim()) {
@@ -88,7 +91,14 @@ const addWord = () => {
       10
   );
 
+  for (const topic of topics.value) {
+    if (selectedTopics.value.includes(topic.name)) {
+      Glossary.saveTopicWords(topic.name, [...topic.words, trimmedWord]);
+    }
+  }
+
   resetForm();
+  selectedTopics.value = [];
   defaultWords();
 };
 const openPrint = <()=>void>inject("print");
@@ -99,6 +109,7 @@ defaultWords();
 const openWordPage = <(word: string)=>void>inject("openWordPage");
 const openGlossary = <()=>void>inject("openGlossary");
 const openPractise = <()=>void>inject("openPractise");
+const openTopics = <()=>void>inject("openTopics");
 const loadWords = <()=>Promise<void>>inject("loadWords");
 const moodsIcon = <string[]>inject("moodsIcon");
 </script>
@@ -115,6 +126,7 @@ const moodsIcon = <string[]>inject("moodsIcon");
       <Button type="primary" @click="openPrint()">Print Words</Button>
       <Button type="primary" style="margin-left: 15px;" @click="openGlossary()">Glossary</Button>
       <Button type="primary" style="margin-left: 15px;" @click="openPractise()">Practise</Button>
+      <Button type="primary" style="margin-left: 15px;" @click="openTopics()">Topics</Button>
       <Button type="primary" style="margin-left: 15px;" @click="loadWords()">Load</Button>
     </section>
 
@@ -123,6 +135,16 @@ const moodsIcon = <string[]>inject("moodsIcon");
       <div class="form-row">
         <Input v-model="word" placeholder="Word" width="20%" />
         <Input v-model="pronunciation" placeholder="Pronunciation" width="20%" />
+      </div>
+      <div v-if="topics.length" class="topic-selection">
+        <span class="topic-selection-title">Add to topics</span>
+        <label v-for="topic in topics" :key="topic.name" class="topic-option">
+          <Checkbox
+            :model-value="selectedTopics.includes(topic.name)"
+            @update:model-value="checked => selectedTopics = checked ? [...selectedTopics, topic.name] : selectedTopics.filter(item => item !== topic.name)"
+          />
+          <span>{{ topic.name }}</span>
+        </label>
       </div>
       <!-- Definition -->
       <div class="nested-group">
@@ -228,11 +250,34 @@ const moodsIcon = <string[]>inject("moodsIcon");
 .nested-group {
   margin-top: 16px;
 }
+.topic-selection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 8px 0;
+}
+.topic-selection-title {
+  color: #3b3a34;
+  font-weight: 600;
+}
+.topic-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .group-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 10px;
+}
+.topic-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 8px 0;
 }
 .actions {
   margin-top: 16px;

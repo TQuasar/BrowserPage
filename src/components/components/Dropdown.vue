@@ -129,9 +129,9 @@ const closeDropdown = () => {
   align-items: center;
   justify-content: space-between;
   padding: 7px 12px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid #c9c09c;
   border-radius: 4px;
-  background-color: #ffffff;
+  background-color: #fffdf1;
   cursor: pointer;
 }
 
@@ -153,8 +153,8 @@ const closeDropdown = () => {
   right: 0;
   z-index: 20;
   margin-top: 6px;
-  background: #fff;
-  border: 1px solid;
+  background: #fffdf1;
+  border: 1px solid #c9c09c;
   border-radius: 6px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
   overflow: auto;

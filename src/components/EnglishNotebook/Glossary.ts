@@ -24,14 +24,14 @@
  */
 
 'use strict';
-import type {definition, glossaryType, relationship, glossaryTemplate, jsonGlossary} from "./Types";
+import type {definition, glossaryType, relationship, glossaryTemplate, jsonGlossary, jsonNotebook, topicType} from "./Types";
 
 class Glossary {
     public static readonly baseTime: number = (new Date('2026-06-15T00:00:00')).getTime();
     static readonly DB_NAME = "EnglishNotebookGlossaryDB";
     static readonly STORE_NAME = "glossary";
     static readonly PASSED_NAME = "glossary_passed";
-    static readonly DB_VERSION = 5;
+    static readonly DB_VERSION = 6;
     static readonly partOfSpeech = new Set(["n.", "v.", "adj.", "adv.", "pron.", "prep.", "conj.", "interj.", "int.", "art.", "num.", "abbr.", "aux.", "mod.", "vt.", "vi.", "cn.", "un.", "noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection", "article", "numeral", "abbreviation", "auxiliary verb", "modal verb", "transitive verb", "intransitive verb", "countable noun", "uncountable noun"]);
     static readonly abbr = {
         "n.": "n.",
@@ -71,8 +71,11 @@ class Glossary {
         "uncountable noun": "un."
     } as const;
     static readonly relationship = new Set([...Array.from(Glossary.partOfSpeech), "pl.", "comp.", "sup.", "pt.", "pp.", "v.ing", "syn.", "ant.", "variant", "3s", "full"]);
+    static readonly TOPIC_STORE_NAME = "topics";
 
     static glossary: Map<string, glossaryType> = new Map();
+    static topics: Map<string, topicType> = new Map();
+    static topicSaveQueue: Promise<void> = Promise.resolve();
     static readonly template: glossaryTemplate = [
         ["w", "d", "p", "r", "e", "c", "t", "l", "rl"],
         ["", [], "", [], [], [], 10, Glossary.baseTime, Glossary.baseTime]
@@ -110,6 +113,9 @@ class Glossary {
                 if (!db.objectStoreNames.contains(Glossary.PASSED_NAME)) {
                     db.createObjectStore(Glossary.PASSED_NAME, { autoIncrement: true });
                 }
+                if (!db.objectStoreNames.contains(Glossary.TOPIC_STORE_NAME)) {
+                    db.createObjectStore(Glossary.TOPIC_STORE_NAME, { keyPath: "name" });
+                }
             };
 
             request.onsuccess = () => resolve(request.result);
@@ -133,6 +139,29 @@ class Glossary {
             };
             request.onerror = () => reject(request.error);
         });
+    }
+
+    static async loadAllTopics(db: IDBDatabase): Promise<topicType[]> {
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(Glossary.TOPIC_STORE_NAME, "readonly");
+            const request = transaction.objectStore(Glossary.TOPIC_STORE_NAME).getAll();
+            request.onsuccess = () => resolve(request.result as topicType[]);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    static async saveTopic(topic: topicType): Promise<void> {
+        const db = await Glossary.getDB();
+        const transaction = db.transaction(Glossary.TOPIC_STORE_NAME, "readwrite");
+        transaction.objectStore(Glossary.TOPIC_STORE_NAME).put(topic);
+        await Glossary.awaitTransaction(transaction);
+    }
+
+    static async deleteTopicFromDB(name: string): Promise<void> {
+        const db = await Glossary.getDB();
+        const transaction = db.transaction(Glossary.TOPIC_STORE_NAME, "readwrite");
+        transaction.objectStore(Glossary.TOPIC_STORE_NAME).delete(name);
+        await Glossary.awaitTransaction(transaction);
     }
 
     static async saveEntryToDB(entry: glossaryType): Promise<void> {
@@ -237,6 +266,8 @@ class Glossary {
         try {
             const db = await Glossary.getDB();
             const storedEntries = await Glossary.loadAllEntries(db);
+            const storedTopics = await Glossary.loadAllTopics(db);
+            this.topics = new Map(storedTopics.map(topic => [topic.name, {name: topic.name, description: topic.description ?? "", words: [...new Set(topic.words)]}]));
             if (storedEntries.length > 0) {
                 this.glossary = new Map(storedEntries.map(entry => [entry.w, entry]));
             } else if (this.glossary.size > 0) {
@@ -303,12 +334,24 @@ class Glossary {
         if (save) void Glossary.saveEntryToDB(entry);
     }
 
-    static addEntries(entries: jsonGlossary[]) {
+    static addEntries(data: jsonGlossary[] | jsonNotebook) {
+        const entries = Array.isArray(data) ? data : data.words;
         for (const word of entries) {
             if (Object.hasOwn(word, "word") && Object.hasOwn(word, "definition") && Object.hasOwn(word, "pronunciation") && Object.hasOwn(word, "relationship") && Object.hasOwn(word, "examples") && Object.hasOwn(word, "comment") && Object.hasOwn(word, "type")) Glossary.addEntry(word.word, word.definition, word.pronunciation, word.relationship, word.examples, word.comment, word.type, false);
             else throw new TypeError("Invalid word");
         }
+        if (!Array.isArray(data)) {
+            for (const topic of data.topics) {
+                this.topics.set(topic.name, {name: topic.name, description: topic.description ?? "", words: [...new Set(topic.words)]});
+            }
+        } else for (const word of entries) {
+            for (const topicName of word.topics ?? []) {
+                const topic = this.topics.get(topicName) ?? {name: topicName, description: "", words: []};
+                this.topics.set(topicName, { ...topic, words: [...new Set([...topic.words, word.word])] });
+            }
+        }
         void this.saveAllToDB();
+        for (const topic of this.topics.values()) void this.saveTopic(topic);
     }
 
     private static checkProperties(word: object | undefined): glossaryType | undefined {
@@ -336,6 +379,30 @@ class Glossary {
 
     static size() {
         return this.glossary.size;
+    }
+
+    static getTopics() {
+        return Array.from(this.topics.values()).map(topic => ({name: topic.name, description: topic.description, words: [...topic.words]}));
+    }
+
+    static saveTopicWords(name: string, words: string[], description?: string): Promise<void> {
+        const cleanName = name.trim();
+        if (!cleanName) return Promise.resolve();
+        const topic: topicType = {
+            name: cleanName,
+            description: description ?? this.topics.get(cleanName)?.description ?? "",
+            words: [...new Set(words)]
+        };
+        this.topics.set(cleanName, topic);
+        this.topicSaveQueue = this.topicSaveQueue
+            .catch(() => undefined)
+            .then(() => this.saveTopic({...topic, words: [...topic.words]}));
+        return this.topicSaveQueue;
+    }
+
+    static deleteTopic(name: string) {
+        this.topics.delete(name);
+        void this.deleteTopicFromDB(name);
     }
 
     private static levenshteinDistance(a: string, b: string): number {
@@ -368,15 +435,21 @@ class Glossary {
     }
 
     private static searchAny(from: string[], query: string, maxSuggestions: number = 10, minSimilarity: number = 0.2): string[] {
+        const normalizedQuery = query.trim().toLocaleLowerCase();
         const suggestions: { item: string; similarity: number }[] = [];
 
         for (const item of from) {
-            const distance = Glossary.levenshteinDistance(query, item);
-            const maxLength = Math.max(query.length, item.length);
-            const factor = Math.pow(Math.min(query.length, item.length) / maxLength, 1.5);
-            const similarity = (1 - distance / maxLength) * factor;
+            const normalizedItem = item.toLocaleLowerCase();
+            const entry = this.glossary.get(item);
+            const searchableText = [normalizedItem, ...(entry?.d ?? []).map(item => item.join(" ").toLocaleLowerCase()), ...(entry?.e ?? []).map(item => item.toLocaleLowerCase())];
+            const exact = normalizedItem === normalizedQuery;
+            const prefix = normalizedItem.startsWith(normalizedQuery);
+            const contains = searchableText.some(text => text.includes(normalizedQuery));
+            const distance = Glossary.levenshteinDistance(normalizedQuery, normalizedItem);
+            const maxLength = Math.max(normalizedQuery.length, normalizedItem.length, 1);
+            const similarity = exact ? 1 : prefix ? 0.95 : contains ? 0.8 : (1 - distance / maxLength) * 0.45;
 
-            if (similarity >= minSimilarity) {
+            if (exact || prefix || contains || (normalizedQuery.length > 1 && similarity >= minSimilarity)) {
                 suggestions.push({ item, similarity });
             }
         }

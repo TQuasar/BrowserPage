@@ -32,6 +32,7 @@ import Tips from "@components/Tips/Tips";
 import ReadWords from "@components/EnglishNotebook/ReadWords";
 import { useGlossaryForm, type GlossaryFormState } from "@components/EnglishNotebook/useGlossaryForm";
 import type {Page, autocomplete} from "@components/EnglishNotebook/Types";
+import Checkbox from "@components/components/Checkbox.vue";
 
 const props = defineProps<{ page: Page }>();
 
@@ -62,6 +63,8 @@ const {
 const entryNotFound = ref(false);
 const editMode = ref(false);
 const originalForm = ref<GlossaryFormState | null>(null);
+const topics = computed(() => Glossary.getTopics());
+const selectedTopics = ref<string[]>([]);
 
 const goHome = inject<() => void>("goHome");
 const openWordPage = inject("openWordPage");
@@ -74,6 +77,7 @@ const loadEntry = () => {
   if (!entry) {
     entryNotFound.value = true;
     editMode.value = true;
+    selectedTopics.value = [];
     setForm({
       word: wordText,
       pronunciation: "",
@@ -96,6 +100,7 @@ const loadEntry = () => {
     comments: Array.isArray(entry.c) ? entry.c.slice() : [],
   };
   setForm(loadedForm);
+  selectedTopics.value = topics.value.filter(topic => topic.words.includes(entry.w)).map(topic => topic.name);
   originalForm.value = loadedForm;
 };
 
@@ -114,6 +119,12 @@ const saveEntry = () => {
     normalizedComments.value,
     typeLevel.value
   );
+  for (const topic of topics.value) {
+    const words = selectedTopics.value.includes(topic.name)
+      ? [...topic.words, trimmedWord]
+      : topic.words.filter(item => item !== trimmedWord);
+    Glossary.saveTopicWords(topic.name, words);
+  }
 
   const savedForm = {
     word: trimmedWord,
@@ -207,6 +218,12 @@ const moodsIcon = <string[]>inject("moodsIcon");
         </div>
 
         <section class="section-block compact">
+          <h3>Topics</h3>
+          <div v-if="selectedTopics.length === 0" class="empty-state">No topics</div>
+          <div v-else class="preview-row">{{ selectedTopics.join(", ") }}</div>
+        </section>
+
+        <section class="section-block compact">
           <h3>Definitions</h3>
           <div v-if="normalizedDefinitions.length === 0" class="empty-state">No definitions</div>
           <div v-for="([partOfSpeech, translation], index) in normalizedDefinitions" :key="index" class="preview-row">
@@ -268,6 +285,15 @@ const moodsIcon = <string[]>inject("moodsIcon");
           <div class="form-row">
             <Input v-model="pronunciation" placeholder="Pronunciation" width="40%" />
           </div>
+        </section>
+
+        <section class="section-block">
+          <h3>Topics</h3>
+          <label v-for="topic in topics" :key="topic.name" class="topic-option">
+            <Checkbox :model-value="selectedTopics.includes(topic.name)" @update:model-value="selectedTopics = selectedTopics.includes(topic.name) ? selectedTopics.filter(item => item !== topic.name) : [...selectedTopics, topic.name]" />
+            <span>{{ topic.name }}</span>
+          </label>
+          <div v-if="topics.length === 0" class="empty-state">Create topics from the Topics panel.</div>
         </section>
 
         <section class="section-block">
@@ -361,6 +387,13 @@ const moodsIcon = <string[]>inject("moodsIcon");
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.topic-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 14px 8px 0;
 }
 
 .page-expand {

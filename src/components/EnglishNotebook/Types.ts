@@ -28,7 +28,9 @@ import {Component, Ref} from "vue";
 type definition = [partOfSpeech: string, translation: string][];
 type relationship = {label: string, word: string;}[];
 type glossaryType = { w: string; d: definition; p: string; r: relationship; e: string[]; c: string[]; t: number; l: number; rl: number};
-type jsonGlossary = { word: string; definition: definition; pronunciation: string; relationship: relationship; examples: string[]; comment: string[]; type: number;};
+type topicType = { name: string; description: string; words: string[] };
+type jsonGlossary = { word: string; definition: definition; pronunciation: string; relationship: relationship; examples: string[]; comment: string[]; type: number; topics?: string[] };
+type jsonNotebook = { words: jsonGlossary[]; topics: topicType[] };
 type Page = {
     id: number;
     title: string;
@@ -46,4 +48,4 @@ type glossaryTemplate = [string[], unknown[]];
 
 type autocomplete = (word: Ref<string>, pronunciation: Ref<string>, definitions: Ref<definition>, relationships: Ref<relationship>, examples: Ref<string[]>) => void;
 
-export {definition, glossaryType, relationship, Page, PageDef, glossaryTemplate, autocomplete, jsonGlossary};
+export {definition, glossaryType, relationship, topicType, jsonGlossary, jsonNotebook, Page, PageDef, glossaryTemplate, autocomplete};

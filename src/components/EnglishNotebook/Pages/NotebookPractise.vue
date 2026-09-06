@@ -27,7 +27,7 @@
 import {Glossary} from "@components/EnglishNotebook/Glossary";
 import {PlayMusic} from "@components/EnglishNotebook/PlayMusic";
 import Button from "@components/components/Button.vue";
-import {computed, inject, Ref, ref} from "vue";
+import {computed, inject, Ref, ref, watch} from "vue";
 import {definition, glossaryType} from "@components/EnglishNotebook/Types";
 import List from "@components/components/List.vue";
 import Item from "@components/components/Item.vue";
@@ -38,8 +38,33 @@ import Input from "@components/components/Input.vue";
 import ReadWords from "@components/EnglishNotebook/ReadWords";
 import readWords from "@components/EnglishNotebook/ReadWords";
 
-const targetWords = computed(() => Array.from(Glossary.glossary.values()).filter(w => w.t > 1));
 const minPractiseWords = 10;
+const rangeAll = ref(true);
+const selectedTopics = ref<string[]>([]);
+const practiseLimit = ref(0);
+const topics = computed(() => Glossary.getTopics());
+const targetWords = computed(() => {
+  const source = rangeAll.value
+    ? Array.from(Glossary.glossary.keys())
+    : Array.from(new Set(selectedTopics.value.flatMap(name => Glossary.topics.get(name)?.words ?? [])));
+  return source.map(word => Glossary.getEntry(word)).filter((word): word is glossaryType => Boolean(word && word.t > 1));
+});
+const setTopic = (name: string, checked: boolean) => {
+  rangeAll.value = false;
+  selectedTopics.value = checked
+    ? [...new Set([...selectedTopics.value, name])]
+    : selectedTopics.value.filter(item => item !== name);
+};
+const selectAll = () => {
+  rangeAll.value = true;
+  selectedTopics.value = [];
+};
+const limitPractiseWords = () => {
+  practiseLimit.value = Math.min(Math.max(1, Number(practiseLimit.value) || 1), targetWords.value.length);
+};
+watch(targetWords, words => {
+  practiseLimit.value = words.length;
+}, {immediate: true});
 
 let practiseStatus: Ref<string> = ref("prepare");
 const goHome = <()=>void>inject("goHome");
@@ -254,14 +279,18 @@ function formatWithDate(ms: number) {
 }
 
 function startPractise() {
-  if (targetWords.value.length < minPractiseWords) {
-    Tips.addTip({type: "warn", text: "至少需要 2 个可练习单词才能开始练习", time: 2000});
+  limitPractiseWords();
+  if (targetWords.value.length < 1) {
+    Tips.addTip({type: "warn", text: "当前范围没有可练习单词", time: 2000});
     return;
   }
 
   startTime.value = Date.now();
   practiseStatus.value = 'start';
-  questions.value = new Practise(targetWords.value);
+  const shuffled = [...targetWords.value].sort(() => Math.random() - 0.5).slice(0, Math.min(practiseLimit.value, targetWords.value.length));
+  questions.value = new Practise(shuffled);
+  correctQuestions.value = 0;
+  wrongQuestions.value = 0;
   allQuestions.value = questions.value?.size() ?? 0;
   if (allQuestions.value === 0) {
     practiseStatus.value = 'prepare';
@@ -283,8 +312,8 @@ function nextQuestion() {
     clearInterval(timer);
 
     usingTime.value = Date.now() - startTime.value;
-    accuracyRate.value = (correctQuestions.value * 100 / allQuestions.value).toFixed(2);
-    answerQuality.value = ((usingTime.value / 1000) / correctQuestions.value).toFixed(2);
+    accuracyRate.value = allQuestions.value ? (correctQuestions.value * 100 / allQuestions.value).toFixed(2) : "0.00";
+    answerQuality.value = allQuestions.value ? ((usingTime.value / 1000) / allQuestions.value).toFixed(2) : "0.00";
   } else {
     questions.value!.nextQuestion();
     uploadStatues.value = "non";
@@ -320,9 +349,22 @@ function uploadAnswer() {
 <div>
   <div v-if="practiseStatus === 'prepare'">
     <h1>Practise makes perfect!</h1>
-    <p v-if="targetWords.length < minPractiseWords">Current vocabulary is too small to practise. Please add at least {{ minPractiseWords }} words.</p>
-    <p v-else>You have to answer {{ targetWords.length }} question(s) today.</p>
-    <Button type="success" plain size="large" :disabled="targetWords.length < minPractiseWords" @click="startPractise()">I am ready</Button>
+    <p v-if="targetWords.length === 0">Current practise range has no available words.</p>
+    <p v-else>You have {{ targetWords.length }} available word(s) in this range.</p>
+    <div class="practise-setting">
+      <span>Range:</span>
+      <label class="range-option"><Checkbox :model-value="rangeAll" @update:model-value="selectAll" /> All words</label>
+      <label v-for="topic in topics" :key="topic.name" class="range-option">
+        <Checkbox :model-value="selectedTopics.includes(topic.name)" @update:model-value="checked => setTopic(topic.name, Boolean(checked))" />
+        {{ topic.name }} ({{ topic.words.length }})
+      </label>
+    </div>
+    <div class="practise-setting">
+      <label class="practise-setting">Question limit:
+        <input v-model.number="practiseLimit" type="number" min="1" :max="targetWords.length" @change="limitPractiseWords" />
+      </label>
+    </div>
+    <Button type="success" plain size="large" :disabled="targetWords.length === 0" @click="startPractise()">I am ready</Button>
   </div>
 
   <div class="questionsBox" v-else-if="practiseStatus === 'start'">
@@ -420,8 +462,8 @@ function uploadAnswer() {
     <h1>You passed the practise with a time of <strong>{{ allTime }}!</strong></h1>
     <p>There is your practise report:</p>
     <p>You answered total of <strong>{{ allQuestions }}</strong> questions, </p>
-    <p>of witch <strong>{{ correctQuestions }}</strong> {{ (correctQuestions > 1 ? 'were' : 'was') }} correct</p>
-    <p>and <strong>{{ wrongQuestions }}</strong> {{ (correctQuestions > 1 ? 'were' : 'was') }} incorrect.</p>
+    <p>of which <strong>{{ correctQuestions }}</strong> {{ (correctQuestions > 1 ? 'were' : 'was') }} correct</p>
+    <p>and <strong>{{ wrongQuestions }}</strong> {{ (wrongQuestions > 1 ? 'were' : 'was') }} incorrect.</p>
     <p>Your accuracy rate is <strong>{{ accuracyRate }}%</strong>.</p>
 
     <p>Your average completion time was: <strong>{{ (usingTime / allQuestions / 1000).toFixed(2) }}s</strong>.</p>
@@ -464,5 +506,28 @@ function uploadAnswer() {
   display: flex;
   align-items: center;
   flex-direction: column;
+}
+
+.practise-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.practise-setting select,
+.practise-setting input {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #c9c09c;
+  border-radius: 5px;
+  background: #fffdf1;
+  color: #3b3a34;
+}
+.range-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 12px 6px 0;
 }
 </style>

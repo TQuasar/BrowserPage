@@ -37,9 +37,10 @@ import NotebookHome from "@components/EnglishNotebook/Pages/NotebookHome.vue";
 import NotebookPrint from "@components/EnglishNotebook/Pages/NotebookPrint.vue";
 import Tips from "@components/Tips/Tips";
 import type {xxApi} from "@components/EnglishNotebook/Words";
-import type {autocomplete, definition, jsonGlossary, PageDef, relationship} from "@components/EnglishNotebook/Types";
+import type {autocomplete, definition, jsonNotebook, PageDef, relationship} from "@components/EnglishNotebook/Types";
 import NotebookGlossary from "@components/EnglishNotebook/Pages/NotebookGlossary.vue";
 import NotebookPractise from "@components/EnglishNotebook/Pages/NotebookPractise.vue";
+import NotebookTopics from "@components/EnglishNotebook/Pages/NotebookTopics.vue";
 
 const pages = shallowRef<PageDef[]>([
   { id: 0, title: "Home", content: "", component: NotebookHome }
@@ -92,6 +93,9 @@ const openGlossary = () => {
 const openPractise = (level: number = 10) => {
   addPage(`Practise`, String(level), NotebookPractise);
 }
+const openTopics = () => {
+  addPage("Topics", "", NotebookTopics);
+}
 
 function readFileAsText(file: File): Promise<string | ArrayBuffer | null> {
   return new Promise((resolve, reject) => {
@@ -111,7 +115,7 @@ const loadWords = () => {
     try {
       const json = e.target?.files?.[0];
       const words = <string>(await readFileAsText(json));
-      Glossary.addEntries(<jsonGlossary[]>JSON.parse(words));
+      Glossary.addEntries(<jsonNotebook>JSON.parse(words));
       alert("加载成功");
     } catch (e) {
       alert("加载失败");
@@ -123,7 +127,6 @@ const loadWords = () => {
 
 const moodsIcon: string[] = [];
 
-openPractise();
 
 (new Array(10).fill(0))
     .map((_, index) => `./moodsIcon/mood-${index+1}.svg`)
@@ -147,6 +150,7 @@ provide("goHome", () => {
 provide("print", openPrint);
 provide("openGlossary", openGlossary);
 provide("openPractise", openPractise);
+provide("openTopics", openTopics);
 provide("loadWords", loadWords);
 provide("autocompleteWords", <autocomplete>(async (word: Ref<string>, pronunciation: Ref<string>, definitions: Ref<definition>, relationships: Ref<relationship>, examples: Ref<string[]>) => {
   if (!word.value.trim()) {
